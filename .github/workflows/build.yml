@@ -1,0 +1,52 @@
+name: Build APK
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Create project and add the app
+        run: |
+          flutter create --platforms=android --project-name laser_voice app
+          cd app
+          flutter pub add skio_usb_serial speech_to_text flutter_tts http
+          cp ../main.dart lib/main.dart
+          python3 - <<'EOF'
+          import glob
+          # Manifest: permissions + visibility of the speech and TTS services
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          perms = ('<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n'
+                   '<uses-permission android:name="android.permission.INTERNET"/>\n')
+          intents = ('<intent><action android:name="android.speech.RecognitionService"/></intent>\n'
+                     '<intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>\n')
+          s = s.replace('<application', perms + '<application', 1)
+          if '<queries>' in s:
+              s = s.replace('<queries>', '<queries>\n' + intents, 1)
+          else:
+              s = s.replace('</manifest>', '<queries>\n' + intents + '</queries>\n</manifest>', 1)
+          open(p, 'w').write(s)
+          # Gradle: minSdk 24
+          for g in glob.glob('android/app/build.gradle*'):
+              t = open(g).read()
+              t = t.replace('minSdk = flutter.minSdkVersion', 'minSdk = 24')
+              t = t.replace('minSdkVersion flutter.minSdkVersion', 'minSdkVersion 24')
+              open(g, 'w').write(t)
+          EOF
+          flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: laser-voice-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
