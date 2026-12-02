@@ -17,7 +17,7 @@ const String kLineEnd = '\n'; // what your receiver expects after the text
 
 // Model names change over time. If one provider keeps failing with 404/422,
 // check that provider's docs for the current name.
-const String kGroqModel = 'llama-3.1-8b-instant';
+const String kGroqModel = 'openai/gpt-oss-20b';
 const String kMistralModel = 'mistral-small-latest';
 const String kGeminiModel = 'gemini-3.8-flash';
 
