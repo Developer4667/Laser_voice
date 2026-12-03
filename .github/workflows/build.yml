@@ -67,6 +67,12 @@ jobs:
           }
           '''
               open(g, 'w').write(t)
+          # Compile against Android 36 for current AndroidX lifecycle dependencies.
+          for g in glob.glob('android/app/build.gradle*'):
+              t = open(g).read()
+              t = t.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = 36')
+              t = t.replace('compileSdkVersion flutter.compileSdkVersion', 'compileSdkVersion 36')
+              open(g, 'w').write(t)
           # Gradle: minSdk 24
           for g in glob.glob('android/app/build.gradle*'):
               t = open(g).read()
