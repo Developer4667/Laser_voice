@@ -23,7 +23,7 @@ jobs:
         run: |
           flutter create --platforms=android --project-name laser_voice app
           cd app
-          flutter pub add skio_usb_serial speech_to_text flutter_tts http shared_preferences file_picker wake_word_flutter
+          flutter pub add skio_usb_serial speech_to_text flutter_tts http shared_preferences file_picker path_provider wake_word_flutter
           cp ../main.dart lib/main.dart
           python3 - <<'EOF'
           import glob
@@ -43,16 +43,29 @@ jobs:
           # Wake-word package release requirements (ONNX Runtime JNI).
           import os
           os.makedirs('android/app', exist_ok=True)
-          open('android/app/proguard-rules.pro', 'w').write('-keep class ai.onnxruntime.** { *; }\\n')
+          with open('android/app/proguard-rules.pro', 'w') as f:
+              f.write('-keep class ai.onnxruntime.** { *; }\\n')
           for g in glob.glob('android/app/build.gradle*'):
               t = open(g).read()
               if 'proguardFiles' not in t:
-                  t = t.replace('release {', "release {\\n            proguardFiles(getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro')", 1)
+                  if g.endswith('.kts'):
+                      line = '            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")'
+                  else:
+                      line = "            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'"
+                  t = t.replace('release {', 'release {\\n' + line, 1)
               open(g, 'w').write(t)
-          # Kotlin JVM target compatibility for the TFLite dependency.
+          # Kotlin JVM target compatibility required by tflite_flutter.
           for g in glob.glob('android/build.gradle.kts'):
               t = open(g).read()
-              t += "\\nsubprojects {\\n    if (name == \\"tflite_flutter\\") {\\n        tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile::class.java).configureEach {\\n            compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)\\n        }\\n    }\\n}\\n"
+              t += '''
+          subprojects {
+              if (name == "tflite_flutter") {
+                  tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile::class.java).configureEach {
+                      compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+                  }
+              }
+          }
+          '''
               open(g, 'w').write(t)
           # Gradle: minSdk 24
           for g in glob.glob('android/app/build.gradle*'):
