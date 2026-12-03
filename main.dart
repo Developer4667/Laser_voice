@@ -262,8 +262,8 @@ class _HomeState extends State<Home> {
   // Parse standard .LRC timestamps, e.g. [00:12.50] lyric text.
   List<LyricCue> _parseLrc(String source) {
     final cues = <LyricCue>[];
-    final stamp = RegExp(r'\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?\\]');
-    for (final rawLine in source.split(RegExp(r'\\r?\\n'))) {
+    final stamp = RegExp(r'\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]');
+    for (final rawLine in source.split(RegExp(r'\r?\n'))) {
       final matches = stamp.allMatches(rawLine).toList();
       if (matches.isEmpty) continue;
       final lyric = rawLine.replaceAll(stamp, '').trim();
