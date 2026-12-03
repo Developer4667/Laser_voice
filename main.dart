@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -137,6 +138,9 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     tts.setLanguage('en-IN');
+    tts.setPitch(0.62); // lower, synthetic/robotic tone
+    tts.setSpeechRate(0.40); // slower delivery
+    tts.setVolume(1.0);
     tts.awaitSpeakCompletion(true);
     _loadSaved();
   }
@@ -309,6 +313,9 @@ class _HomeState extends State<Home> {
         await Future.delayed(const Duration(milliseconds: 300));
         continue;
       }
+      // Audible electronic confirmation when the wake phrase is recognised.
+      SystemSound.play(SystemSoundType.alert);
+      say('Wake word detected.');
       var cmd = heard.substring(m.end).trim();
       if (cmd.isEmpty) {
         say('Listening for your command...');
