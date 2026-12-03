@@ -44,7 +44,7 @@ jobs:
           import os
           os.makedirs('android/app', exist_ok=True)
           with open('android/app/proguard-rules.pro', 'w') as f:
-              f.write('-keep class ai.onnxruntime.** { *; }\\n')
+              f.write('-keep class ai.onnxruntime.** { *; }\n')
           for g in glob.glob('android/app/build.gradle*'):
               t = open(g).read()
               if 'proguardFiles' not in t:
@@ -52,7 +52,7 @@ jobs:
                       line = '            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")'
                   else:
                       line = "            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'"
-                  t = t.replace('release {', 'release {\\n' + line, 1)
+                  t = t.replace('release {', 'release {\n' + line, 1)
               open(g, 'w').write(t)
           # Kotlin JVM target compatibility required by tflite_flutter.
           for g in glob.glob('android/build.gradle.kts'):
