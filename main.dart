@@ -287,14 +287,14 @@ class _HomeState extends State<Home> {
     final result = await FilePicker.pickFiles(
       type: FileType.audio,
     );
-    if (result == null || result.files.isEmpty || result.files.single.path == null) return;
+    if (result == null || result.isEmpty || result.single.path == null) return;
     try {
-      final path = result.files.single.path!;
+      final path = result.single.path!;
       await musicPlayer.setFilePath(path);
       if (!mounted) return;
       setState(() {
         _songPath = path;
-        _songName = result.files.single.name;
+        _songName = result.single.name;
       });
       say('Song loaded: $_songName');
     } catch (e) {
