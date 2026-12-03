@@ -1,15 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:skio_usb_serial/skio_usb_serial.dart';
 import 'package:speech_to_text/speech_to_text.dart';
+import 'package:wake_word_flutter/wake_word_flutter.dart';
 
 // ---- Settings -------------------------------------------------------------
 const int kBaud = 100; // default; editable in the app
@@ -114,6 +117,10 @@ class _HomeState extends State<Home> {
   bool busy = false;
   bool _sttReady = false;
   Completer<void>? _done;
+  WakeWordDetector? _wakeDetector;
+  StreamSubscription? _wakeSubscription;
+  String? _wakeModelPath;
+  bool _wakeHandling = false;
 
   // Order = preference. Providers without a key, or on cooldown after a
   // failure or rate limit, are skipped automatically.
@@ -152,6 +159,7 @@ class _HomeState extends State<Home> {
       p.ctl.text = sp.getString('key_${p.name}') ?? '';
       p.ctl.addListener(() => sp.setString('key_${p.name}', p.ctl.text));
     }
+    _wakeModelPath = sp.getString('wake_model_path');
     final savedBaud = sp.getString('baud');
     // Move the old default (50) to the requested 100 baud setting.
     baudCtl.text = (savedBaud == null || savedBaud == '50') ? '100' : savedBaud;
@@ -294,45 +302,117 @@ class _HomeState extends State<Home> {
     setState(() => busy = false);
   }
 
-  // Always-on: everything is ignored until you say "hey Jerry". You can say the
-  // command in the same breath ("hey Jerry greet") or after it.
+  // Select a custom openWakeWord classifier trained specifically for "Hey Jerry".
+  // The detector then owns one continuous microphone stream while waiting.
+  Future<void> chooseWakeModel() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['tflite'],
+      withData: false,
+    );
+    if (result == null || result.files.single.path == null) return;
+    final path = result.files.single.path!;
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString('wake_model_path', path);
+    if (!mounted) return;
+    setState(() => _wakeModelPath = path);
+    say('Wake model selected: ${result.files.single.name}');
+  }
+
+  Future<void> _stopWakeDetector() async {
+    await _wakeSubscription?.cancel();
+    _wakeSubscription = null;
+    final detector = _wakeDetector;
+    _wakeDetector = null;
+    if (detector != null) {
+      await detector.stop();
+      await detector.dispose();
+    }
+  }
+
   Future<void> toggleAlways() async {
     if (always) {
       setState(() => always = false);
-      stt.cancel();
+      await _stopWakeDetector();
+      say('Wake listening stopped.');
       return;
     }
-    if (!await initStt()) return say('Speech recognition unavailable');
-    setState(() => always = true);
-    say('Waiting for "hey Jerry"...');
-    while (always) {
-      final heard = (await listenOnce(8)).toLowerCase();
-      if (!always) break;
-      final m = kWake.firstMatch(heard);
-      if (m == null) {
-        await Future.delayed(const Duration(milliseconds: 300));
-        continue;
+    final path = _wakeModelPath;
+    if (path == null || !File(path).existsSync()) {
+      say('Choose a Hey Jerry .tflite wake model first.');
+      return;
+    }
+    try {
+      final detector = await WakeWordDetector.loadFromFile(
+        File(path),
+        threshold: 0.55,
+      );
+      _wakeDetector = detector;
+      _wakeSubscription = detector.detections.listen((d) {
+        if (always && !_wakeHandling) {
+          _handleWakeDetection();
+        }
+      });
+      final started = await detector.start();
+      if (!started) {
+        await _stopWakeDetector();
+        return say('Microphone permission denied for wake listening.');
       }
-      // Audible electronic confirmation when the wake phrase is recognised.
+      if (!mounted) {
+        await _stopWakeDetector();
+        return;
+      }
+      setState(() => always = true);
+      say('Listening continuously for "Hey Jerry" on this device.');
+    } catch (e) {
+      await _stopWakeDetector();
+      say('Wake detector error: $e');
+    }
+  }
+
+  Future<void> _handleWakeDetection() async {
+    if (_wakeHandling || !always) return;
+    _wakeHandling = true;
+    try {
       SystemSound.play(SystemSoundType.alert);
-      say('Wake word detected.');
-      var cmd = heard.substring(m.end).trim();
-      if (cmd.isEmpty) {
-        say('Listening for your command...');
-        cmd = (await listenOnce(8)).trim();
+      say('Hey Jerry detected.');
+      // Release the wake detector mic before Android speech recognition takes over.
+      await _wakeDetector?.stop();
+      await tts.speak('Yes?');
+      if (!await initStt()) {
+        say('Speech recognition unavailable');
+        return;
       }
-      if (cmd.isEmpty) {
+      say('Listening for your command...');
+      final command = (await listenOnce(8)).trim();
+      if (command.isEmpty) {
         say('Did not catch a command.');
-        continue;
+      } else if (always) {
+        await handle(command);
       }
-      await handle(cmd);
-      await Future.delayed(const Duration(milliseconds: 500));
+    } catch (e) {
+      say('Wake command error: $e');
+    } finally {
+      _wakeHandling = false;
+      if (always && _wakeDetector != null) {
+        try {
+          _wakeDetector!.reset();
+          await _wakeDetector!.start();
+        } catch (e) {
+          say('Could not resume wake listening: $e');
+          if (mounted) setState(() => always = false);
+          await _stopWakeDetector();
+        }
+      }
     }
   }
 
   @override
   void dispose() {
     always = false;
+    _wakeSubscription?.cancel();
+    _wakeDetector?.stop();
+    _wakeDetector?.dispose();
     port?.close();
     tts.stop();
     super.dispose();
@@ -384,6 +464,13 @@ class _HomeState extends State<Home> {
           label: const Text('Clear LCD'),
         ),
         const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: always ? null : chooseWakeModel,
+          icon: const Icon(Icons.model_training),
+          label: Text(_wakeModelPath == null
+              ? 'Choose Hey Jerry wake model (.tflite)'
+              : 'Change wake model (${_wakeModelPath!.split(Platform.pathSeparator).last})'),
+        ),
         FilledButton.icon(
           onPressed: toggleAlways,
           icon: Icon(always ? Icons.stop : Icons.hearing),
