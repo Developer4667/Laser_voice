@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:skio_usb_serial/skio_usb_serial.dart';
@@ -90,6 +91,12 @@ Future<String> geminiCall(String key, String prompt) async {
   return parts.map((p) => p['text'] ?? '').join('');
 }
 
+class LyricCue {
+  LyricCue(this.time, this.text);
+  final Duration time;
+  final String text;
+}
+
 class Provider {
   Provider(this.name, this.call);
   final String name;
@@ -109,6 +116,15 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   final stt = SpeechToText();
   final tts = FlutterTts();
+  final AudioPlayer musicPlayer = AudioPlayer();
+  final TextEditingController lyricsCtl = TextEditingController();
+  StreamSubscription<Duration>? _musicPositionSub;
+  String? _songPath;
+  String? _songName;
+  List<LyricCue> _lyricCues = [];
+  int _nextLyricCue = 0;
+  Future<void> _lyricsSendChain = Future<void>.value();
+  bool _songBusy = false;
   dynamic port; // open serial connection from UsbSerialPort.open
   final log = <String>[];
   final baudCtl = TextEditingController(text: '$kBaud');
@@ -241,6 +257,91 @@ class _HomeState extends State<Home> {
     } catch (e) {
       say('Send failed: $e');
     }
+  }
+
+  // Parse standard .LRC timestamps, e.g. [00:12.50] lyric text.
+  List<LyricCue> _parseLrc(String source) {
+    final cues = <LyricCue>[];
+    final stamp = RegExp(r'\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?\\]');
+    for (final rawLine in source.split(RegExp(r'\\r?\\n'))) {
+      final matches = stamp.allMatches(rawLine).toList();
+      if (matches.isEmpty) continue;
+      final lyric = rawLine.replaceAll(stamp, '').trim();
+      if (lyric.isEmpty) continue;
+      for (final m in matches) {
+        final minutes = int.parse(m.group(1)!);
+        final seconds = int.parse(m.group(2)!);
+        final fraction = (m.group(3) ?? '0').padRight(3, '0').substring(0, 3);
+        final millis = int.parse(fraction);
+        cues.add(LyricCue(
+          Duration(minutes: minutes, seconds: seconds, milliseconds: millis),
+          lyric,
+        ));
+      }
+    }
+    cues.sort((a, b) => a.time.compareTo(b.time));
+    return cues;
+  }
+
+  Future<void> chooseSong() async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.audio,
+      allowMultiple: false,
+    );
+    if (result == null || result.files.isEmpty || result.files.single.path == null) return;
+    try {
+      final path = result.files.single.path!;
+      await musicPlayer.setFilePath(path);
+      if (!mounted) return;
+      setState(() {
+        _songPath = path;
+        _songName = result.files.single.name;
+      });
+      say('Song loaded: $_songName');
+    } catch (e) {
+      say('Could not load song: $e');
+    }
+  }
+
+  Future<void> startSongWithLyrics() async {
+    if (_songPath == null) return say('Choose a song first.');
+    if (port == null) return say('Connect the CH340 before starting lyrics.');
+    final cues = _parseLrc(lyricsCtl.text);
+    if (cues.isEmpty) {
+      return say('Paste timed LRC lyrics first (example: [00:12.50]Hello).');
+    }
+    try {
+      await musicPlayer.stop();
+      await _musicPositionSub?.cancel();
+      _lyricCues = cues;
+      _nextLyricCue = 0;
+      _lyricsSendChain = Future<void>.value();
+      await send('clear');
+      await musicPlayer.seek(Duration.zero);
+      _musicPositionSub = musicPlayer.positionStream.listen((position) {
+        while (_nextLyricCue < _lyricCues.length &&
+            position >= _lyricCues[_nextLyricCue].time) {
+          final lyric = _lyricCues[_nextLyricCue++].text;
+          // Keep serial writes ordered if two lyric cues are close together.
+          _lyricsSendChain = _lyricsSendChain.then((_) => send(lyric));
+        }
+      });
+      if (mounted) setState(() => _songBusy = true);
+      await musicPlayer.play();
+      say('Playing song with synchronized laser lyrics.');
+    } catch (e) {
+      say('Song playback error: $e');
+    } finally {
+      if (mounted) setState(() => _songBusy = false);
+    }
+  }
+
+  Future<void> stopSongWithLyrics() async {
+    await musicPlayer.stop();
+    await _musicPositionSub?.cancel();
+    _musicPositionSub = null;
+    if (mounted) setState(() => _songBusy = false);
+    say('Song and lyric transmission stopped.');
   }
 
   Future<void> handle(String command) async {
@@ -437,6 +538,9 @@ class _HomeState extends State<Home> {
     _wakeDetector?.stop();
     _wakeDetector?.dispose();
     port?.close();
+    _musicPositionSub?.cancel();
+    musicPlayer.dispose();
+    lyricsCtl.dispose();
     tts.stop();
     super.dispose();
   }
@@ -481,6 +585,41 @@ class _HomeState extends State<Home> {
           FilledButton(onPressed: connect, child: const Text('Connect')),
         ]),
         const SizedBox(height: 8),
+        const Divider(),
+        const Text('Song player + synchronized laser lyrics',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        OutlinedButton.icon(
+          onPressed: chooseSong,
+          icon: const Icon(Icons.music_note),
+          label: Text(_songName == null ? 'Choose song from phone' : 'Song: $_songName'),
+        ),
+        TextField(
+          controller: lyricsCtl,
+          minLines: 3,
+          maxLines: 7,
+          decoration: const InputDecoration(
+            labelText: 'Timed lyrics (LRC format)',
+            hintText: '[00:05.00]First lyric line\\n[00:09.50]Next lyric line',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: _songBusy ? null : startSongWithLyrics,
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Play + send lyrics'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: stopSongWithLyrics,
+            icon: const Icon(Icons.stop),
+            label: const Text('Stop'),
+          ),
+        ]),
+        const Divider(),
         OutlinedButton.icon(
           onPressed: () => send('clear'),
           icon: const Icon(Icons.clear_all),
