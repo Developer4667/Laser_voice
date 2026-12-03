@@ -23,7 +23,7 @@ jobs:
         run: |
           flutter create --platforms=android --project-name laser_voice app
           cd app
-          flutter pub add skio_usb_serial speech_to_text flutter_tts http shared_preferences file_picker:13.4.1 path_provider wake_word_flutter
+          flutter pub add skio_usb_serial speech_to_text flutter_tts just_audio http shared_preferences file_picker:13.4.1 path_provider wake_word_flutter
           cp ../main.dart lib/main.dart
           python3 - <<'EOF'
           import glob
