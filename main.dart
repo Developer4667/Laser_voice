@@ -120,6 +120,11 @@ class _HomeState extends State<Home> {
   Completer<void>? _done;
   WakeWordDetector? _wakeDetector;
   StreamSubscription? _wakeSubscription;
+  StreamSubscription<double>? _wakeScoreSubscription;
+  StreamSubscription<double>? _wakeLevelSubscription;
+  double _wakeScore = 0.0;
+  double _wakeMicLevel = 0.0;
+  double _wakeThreshold = 0.55;
   String? _wakeModelPath;
   bool _wakeHandling = false;
 
@@ -324,7 +329,11 @@ class _HomeState extends State<Home> {
 
   Future<void> _stopWakeDetector() async {
     await _wakeSubscription?.cancel();
+    await _wakeScoreSubscription?.cancel();
+    await _wakeLevelSubscription?.cancel();
     _wakeSubscription = null;
+    _wakeScoreSubscription = null;
+    _wakeLevelSubscription = null;
     final detector = _wakeDetector;
     _wakeDetector = null;
     if (detector != null) {
@@ -348,9 +357,17 @@ class _HomeState extends State<Home> {
     try {
       final detector = await WakeWordDetector.loadFromFile(
         File(path),
-        threshold: 0.55,
+        threshold: _wakeThreshold,
       );
       _wakeDetector = detector;
+      _wakeScore = 0.0;
+      _wakeMicLevel = 0.0;
+      _wakeScoreSubscription = detector.rawScores.listen((score) {
+        if (mounted) setState(() => _wakeScore = score);
+      });
+      _wakeLevelSubscription = detector.audioLevel.listen((level) {
+        if (mounted) setState(() => _wakeMicLevel = level);
+      });
       setState(() => always = true);
       _wakeSubscription = detector.detections.listen((d) {
         if (always && !_wakeHandling) {
@@ -467,6 +484,39 @@ class _HomeState extends State<Home> {
           label: const Text('Clear LCD'),
         ),
         const SizedBox(height: 12),
+        if (_wakeModelPath != null)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Wake detector diagnostics'),
+                  Text('Mic level: ${_wakeMicLevel.toStringAsFixed(3)}'),
+                  LinearProgressIndicator(
+                      value: _wakeMicLevel.clamp(0.0, 1.0)),
+                  const SizedBox(height: 8),
+                  Text('Hey Jarvis score: ${_wakeScore.toStringAsFixed(3)}'),
+                  LinearProgressIndicator(
+                      value: _wakeScore.clamp(0.0, 1.0)),
+                  Text('Trigger threshold: ${_wakeThreshold.toStringAsFixed(2)}'),
+                  Slider(
+                    min: 0.10,
+                    max: 0.90,
+                    divisions: 16,
+                    value: _wakeThreshold,
+                    onChanged: (value) {
+                      setState(() => _wakeThreshold = value);
+                      if (_wakeDetector != null) {
+                        _wakeDetector!.threshold = value;
+                      }
+                    },
+                  ),
+                  const Text('Say “Hey Jarvis” and watch the score. Lower the threshold only if the score rises but does not reach the line.'),
+                ],
+              ),
+            ),
+          ),
         OutlinedButton.icon(
           onPressed: always ? null : chooseWakeModel,
           icon: const Icon(Icons.model_training),
