@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -311,7 +312,10 @@ class _HomeState extends State<Home> {
       withData: false,
     );
     if (result == null || result.files.single.path == null) return;
-    final path = result.files.single.path!;
+    final selectedPath = result.files.single.path!;
+    final appDir = await getApplicationDocumentsDirectory();
+    final modelFile = await File(selectedPath).copy('${appDir.path}/hey_jerry.tflite');
+    final path = modelFile.path;
     final sp = await SharedPreferences.getInstance();
     await sp.setString('wake_model_path', path);
     if (!mounted) return;
@@ -348,6 +352,7 @@ class _HomeState extends State<Home> {
         threshold: 0.55,
       );
       _wakeDetector = detector;
+      setState(() => always = true);
       _wakeSubscription = detector.detections.listen((d) {
         if (always && !_wakeHandling) {
           _handleWakeDetection();
@@ -362,7 +367,6 @@ class _HomeState extends State<Home> {
         await _stopWakeDetector();
         return;
       }
-      setState(() => always = true);
       say('Listening continuously for "Hey Jerry" on this device.');
     } catch (e) {
       await _stopWakeDetector();
