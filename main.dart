@@ -306,13 +306,12 @@ class _HomeState extends State<Home> {
   // Select a custom openWakeWord classifier trained specifically for "Hey Jerry".
   // The detector then owns one continuous microphone stream while waiting.
   Future<void> chooseWakeModel() async {
-    final result = await FilePicker.platform.pickFiles(
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['tflite'],
-      withData: false,
     );
-    if (result == null || result.files.single.path == null) return;
-    final selectedPath = result.files.single.path!;
+    if (files == null || files.isEmpty || files.single.path == null) return;
+    final selectedPath = files.single.path!;
     final appDir = await getApplicationDocumentsDirectory();
     final modelFile = await File(selectedPath).copy('${appDir.path}/hey_jerry.tflite');
     final path = modelFile.path;
@@ -320,7 +319,7 @@ class _HomeState extends State<Home> {
     await sp.setString('wake_model_path', path);
     if (!mounted) return;
     setState(() => _wakeModelPath = path);
-    say('Wake model selected: ${result.files.single.name}');
+    say('Wake model selected: ${files.single.name}');
   }
 
   Future<void> _stopWakeDetector() async {
