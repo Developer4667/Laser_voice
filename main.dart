@@ -125,6 +125,7 @@ class _HomeState extends State<Home> {
   double _wakeScore = 0.0;
   double _wakeMicLevel = 0.0;
   double _wakeThreshold = 0.55;
+  double _wakeGain = 1.0;
   String? _wakeModelPath;
   bool _wakeHandling = false;
 
@@ -360,6 +361,7 @@ class _HomeState extends State<Home> {
         threshold: _wakeThreshold,
       );
       _wakeDetector = detector;
+      detector.gain = _wakeGain;
       _wakeScore = 0.0;
       _wakeMicLevel = 0.0;
       _wakeScoreSubscription = detector.rawScores.listen((score) {
@@ -512,7 +514,21 @@ class _HomeState extends State<Home> {
                       }
                     },
                   ),
-                  const Text('Say “Hey Jarvis” and watch the score. Lower the threshold only if the score rises but does not reach the line.'),
+                  const SizedBox(height: 8),
+                  Text('Microphone gain: ${_wakeGain.toStringAsFixed(1)}×'),
+                  Slider(
+                    min: 1.0,
+                    max: 4.0,
+                    divisions: 30,
+                    value: _wakeGain,
+                    onChanged: (value) {
+                      setState(() => _wakeGain = value);
+                      if (_wakeDetector != null) {
+                        _wakeDetector!.gain = value;
+                      }
+                    },
+                  ),
+                  const Text('Increase gain if your mic level is low. If the sound becomes distorted or the score gets worse, reduce it.'),
                 ],
               ),
             ),
