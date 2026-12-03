@@ -290,7 +290,9 @@ class _HomeState extends State<Home> {
     await stt.listen(
       localeId: 'en_IN',
       listenFor: Duration(seconds: seconds),
-      pauseFor: const Duration(seconds: 5),
+      // End command capture quickly after the speaker stops, instead of
+      // waiting five seconds of silence before sending it to Jerry.
+      pauseFor: const Duration(milliseconds: 1000),
       onResult: (r) => words = r.recognizedWords,
     );
     await _done!.future
