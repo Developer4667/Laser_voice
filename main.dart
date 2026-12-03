@@ -286,7 +286,6 @@ class _HomeState extends State<Home> {
   Future<void> chooseSong() async {
     final result = await FilePicker.pickFiles(
       type: FileType.audio,
-      allowMultiple: false,
     );
     if (result == null || result.files.isEmpty || result.files.single.path == null) return;
     try {
