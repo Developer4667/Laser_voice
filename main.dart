@@ -290,7 +290,7 @@ class _HomeState extends State<Home> {
     await stt.listen(
       localeId: 'en_IN',
       listenFor: Duration(seconds: seconds),
-      pauseFor: const Duration(seconds: 2),
+      pauseFor: const Duration(seconds: 5),
       onResult: (r) => words = r.recognizedWords,
     );
     await _done!.future
@@ -396,7 +396,6 @@ class _HomeState extends State<Home> {
     if (_wakeHandling || !always) return;
     _wakeHandling = true;
     try {
-      SystemSound.play(SystemSoundType.alert);
       say('Hey Jarvis detected.');
       // Release the wake detector mic before Android speech recognition takes over.
       await _wakeDetector?.stop();
@@ -406,7 +405,7 @@ class _HomeState extends State<Home> {
         return;
       }
       say('Listening for your command...');
-      final command = (await listenOnce(8)).trim();
+      final command = (await listenOnce(15)).trim();
       if (command.isEmpty) {
         say('Did not catch a command.');
       } else if (always) {
