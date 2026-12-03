@@ -26,9 +26,9 @@ const String kGroqModel = 'openai/gpt-oss-20b';
 const String kMistralModel = 'mistral-small-latest';
 const String kGeminiModel = 'gemini-3.8-flash';
 
-// Wake phrase: "hey jerry" (and common mishearings)
+// Wake phrase: "hey jarvis" (and common speech-recognition variants)
 final RegExp kWake =
-    RegExp(r'\b(hey|hay)\s+(jerry|gerry|jerri|jari|jerr|jeri)\b');
+    RegExp(r'\b(hey|hay)\s+(jarvis|jarvus|jarviss)\b');
 
 List<int> ascii(String s, int max) =>
     s.codeUnits.where((c) => c >= 32 && c < 127).take(max).toList();
@@ -313,7 +313,7 @@ class _HomeState extends State<Home> {
     if (files == null || files.isEmpty || files.single.path == null) return;
     final selectedPath = files.single.path!;
     final appDir = await getApplicationDocumentsDirectory();
-    final modelFile = await File(selectedPath).copy('${appDir.path}/hey_jerry.tflite');
+    final modelFile = await File(selectedPath).copy('${appDir.path}/hey_jarvis.tflite');
     final path = modelFile.path;
     final sp = await SharedPreferences.getInstance();
     await sp.setString('wake_model_path', path);
@@ -342,7 +342,7 @@ class _HomeState extends State<Home> {
     }
     final path = _wakeModelPath;
     if (path == null || !File(path).existsSync()) {
-      say('Choose a Hey Jerry .tflite wake model first.');
+      say('Choose the Hey Jarvis .tflite wake model first.');
       return;
     }
     try {
@@ -366,7 +366,7 @@ class _HomeState extends State<Home> {
         await _stopWakeDetector();
         return;
       }
-      say('Listening continuously for "Hey Jerry" on this device.');
+      say('Listening continuously for "Hey Jarvis" on this device.');
     } catch (e) {
       await _stopWakeDetector();
       say('Wake detector error: $e');
@@ -378,7 +378,7 @@ class _HomeState extends State<Home> {
     _wakeHandling = true;
     try {
       SystemSound.play(SystemSoundType.alert);
-      say('Hey Jerry detected.');
+      say('Hey Jarvis detected.');
       // Release the wake detector mic before Android speech recognition takes over.
       await _wakeDetector?.stop();
       await tts.speak('Yes?');
@@ -471,14 +471,14 @@ class _HomeState extends State<Home> {
           onPressed: always ? null : chooseWakeModel,
           icon: const Icon(Icons.model_training),
           label: Text(_wakeModelPath == null
-              ? 'Choose Hey Jerry wake model (.tflite)'
+              ? 'Choose Hey Jarvis wake model (.tflite)'
               : 'Change wake model (${_wakeModelPath!.split(Platform.pathSeparator).last})'),
         ),
         FilledButton.icon(
           onPressed: toggleAlways,
           icon: Icon(always ? Icons.stop : Icons.hearing),
           label: Text(
-              always ? 'Stop (waiting for "hey Jerry")' : 'Start: wake with "hey Jerry"'),
+              always ? 'Stop (waiting for "hey Jarvis")' : 'Start: wake with "hey Jarvis"'),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
