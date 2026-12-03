@@ -16,7 +16,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'package:wake_word_flutter/wake_word_flutter.dart';
 
 // ---- Settings -------------------------------------------------------------
-const int kBaud = 100; // default; editable in the app
+const int kBaud = 75; // default; editable in the app
 const int kExtraGapMs = 150; // pause after each character; raise if letters drop
 const String kLineEnd = '\n'; // what your receiver expects after the text
 
@@ -168,8 +168,8 @@ class _HomeState extends State<Home> {
     }
     _wakeModelPath = sp.getString('wake_model_path');
     final savedBaud = sp.getString('baud');
-    // Move the previous 150-baud default back to 100; preserve other custom values.
-    baudCtl.text = (savedBaud == null || savedBaud == '50' || savedBaud == '150') ? '100' : savedBaud;
+    // Use 75 baud by default and migrate previous default rates to 75.
+    baudCtl.text = (savedBaud == null || savedBaud == '50' || savedBaud == '100' || savedBaud == '150') ? '75' : savedBaud;
     gapCtl.text = sp.getString('gap') ?? gapCtl.text;
     baudCtl.addListener(() => sp.setString('baud', baudCtl.text));
     gapCtl.addListener(() => sp.setString('gap', gapCtl.text));
