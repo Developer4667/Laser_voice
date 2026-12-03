@@ -11,7 +11,7 @@ import 'package:skio_usb_serial/skio_usb_serial.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 // ---- Settings -------------------------------------------------------------
-const int kBaud = 50; // default; editable in the app
+const int kBaud = 100; // default; editable in the app
 const int kExtraGapMs = 150; // pause after each character; raise if letters drop
 const String kLineEnd = '\n'; // what your receiver expects after the text
 
@@ -148,7 +148,9 @@ class _HomeState extends State<Home> {
       p.ctl.text = sp.getString('key_${p.name}') ?? '';
       p.ctl.addListener(() => sp.setString('key_${p.name}', p.ctl.text));
     }
-    baudCtl.text = sp.getString('baud') ?? baudCtl.text;
+    final savedBaud = sp.getString('baud');
+    // Move the old default (50) to the requested 100 baud setting.
+    baudCtl.text = (savedBaud == null || savedBaud == '50') ? '100' : savedBaud;
     gapCtl.text = sp.getString('gap') ?? gapCtl.text;
     baudCtl.addListener(() => sp.setString('baud', baudCtl.text));
     gapCtl.addListener(() => sp.setString('gap', gapCtl.text));
@@ -223,6 +225,9 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> handle(String command) async {
+    // Clear the receiver display as soon as a new instruction is accepted,
+    // before waiting for any AI/network response.
+    await send('clear');
     say('You: $command');
     var reply = String.fromCharCodes(ascii(command, 32));
     var via = '';
@@ -365,6 +370,12 @@ class _HomeState extends State<Home> {
           const SizedBox(width: 8),
           FilledButton(onPressed: connect, child: const Text('Connect')),
         ]),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => send('clear'),
+          icon: const Icon(Icons.clear_all),
+          label: const Text('Clear LCD'),
+        ),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: toggleAlways,
